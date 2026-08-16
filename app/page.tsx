@@ -4,8 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import RoomCreator from "@/components/RoomCreator";
 import RoomJoin from "@/components/RoomJoin";
-import { createRoom } from "@/lib/room";
-import { saveRoom } from "@/lib/storage";
+import { createRoom } from "@/lib/storage";
 import { Locale } from "@/types/question";
 
 type View = "home" | "create" | "join";
@@ -14,12 +13,18 @@ const locale: Locale = "ja"; // default locale per spec §26; swap to "ko" as ne
 
 export default function HomePage() {
   const [view, setView] = useState<View>("home");
+  const [creating, setCreating] = useState(false);
   const router = useRouter();
 
-  function handleCreate(params: { name: string }) {
-    const room = createRoom({ name: params.name, locale });
-    saveRoom(room);
-    router.push(`/room/${room.id}`);
+  async function handleCreate(params: { name: string }) {
+    if (creating) return;
+    setCreating(true);
+    try {
+      const room = await createRoom({ name: params.name, locale });
+      router.push(`/room/${room.id}`);
+    } catch {
+      setCreating(false);
+    }
   }
 
   function handleJoin(roomId: string) {
@@ -27,7 +32,14 @@ export default function HomePage() {
   }
 
   if (view === "create") {
-    return <RoomCreator locale={locale} onCreate={handleCreate} onCancel={() => setView("home")} />;
+    return (
+      <RoomCreator
+        locale={locale}
+        onCreate={handleCreate}
+        onCancel={() => setView("home")}
+        disabled={creating}
+      />
+    );
   }
 
   if (view === "join") {

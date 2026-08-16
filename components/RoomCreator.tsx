@@ -7,11 +7,12 @@ type Props = {
   locale: Locale;
   onCreate: (params: { name: string }) => void;
   onCancel: () => void;
+  disabled?: boolean;
 };
 
 // Room creation only asks for a name. There is no Team concept anywhere in
 // the app — everyone who joins this Room shares one question session.
-export default function RoomCreator({ locale, onCreate, onCancel }: Props) {
+export default function RoomCreator({ locale, onCreate, onCancel, disabled }: Props) {
   const [name, setName] = useState("");
 
   return (
@@ -43,7 +44,8 @@ export default function RoomCreator({ locale, onCreate, onCancel }: Props) {
       <button
         type="button"
         onClick={() => onCreate({ name })}
-        className="w-full rounded-2xl bg-stone-800 px-6 py-4 text-base font-medium text-white shadow-sm transition active:scale-[0.98]"
+        disabled={disabled}
+        className="w-full rounded-2xl bg-stone-800 px-6 py-4 text-base font-medium text-white shadow-sm transition active:scale-[0.98] disabled:opacity-40"
       >
         {locale === "ja" ? "集まりを作る" : "모임 만들기"}
       </button>

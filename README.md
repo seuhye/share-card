@@ -1,15 +1,37 @@
 # 오늘의 나눔 (Nagi Card) — MVP
 
-디지털 나눔 카드 웹앱. Next.js App Router + TypeScript + Tailwind, DB/로그인/결제 없음.
+디지털 나눔 카드 웹앱. Next.js App Router + TypeScript + Tailwind, 로그인/결제 없음.
+Room 데이터는 Neon Postgres에 저장되어 기기 간 공유 링크로 참여할 수 있습니다.
 
 ## 실행 방법
 
 ```bash
 npm install
+cp .env.example .env.local   # DATABASE_URL 설정 (아래 참고)
 npm run dev
 ```
 
 `http://localhost:3000` 에서 확인.
+
+## Vercel + Neon Postgres 설정
+
+Vercel KV는 종료되었으므로, Vercel Marketplace의 **Neon Postgres**를 사용합니다.
+
+1. [Vercel Dashboard](https://vercel.com/dashboard) → 프로젝트 → **Storage** → **Create Database**
+2. **Neon** 선택 후 프로젝트에 연결
+3. 자동으로 `DATABASE_URL` 환경 변수가 추가됩니다
+4. 재배포 후 다른 기기에서도 `/room/[roomId]` 링크로 모임에 참여할 수 있습니다
+
+로컬 개발 시 Neon 대시보드에서 connection string을 복사해 `.env.local`에 넣으세요.
+
+```bash
+DATABASE_URL=postgresql://...
+```
+
+`DATABASE_URL`이 없으면 서버는 **인메모리 저장소**로 동작합니다(로컬 단일 프로세스용).
+프로덕션(Vercel)에서는 반드시 Neon을 연결하세요.
+
+스키마는 첫 API 요청 시 자동 생성됩니다. 수동으로 실행하려면 `db/schema.sql`을 Neon SQL Editor에서 실행하세요.
 
 ## 정보 구조: User → Room → Question
 
@@ -29,10 +51,9 @@ Room
 - **중복 방지 로직**: `lib/randomQuestion.ts`의 `drawQuestion()`이 유일한 진실 소스입니다.
   `room.usedQuestionIds`만 참조하므로, 이 배열을 로컬 상태 대신 서버 응답(여러 기기
   실시간 동기화)으로 바꿔도 UI 컴포넌트는 수정할 필요가 없습니다.
-- **저장소 분리**: `lib/storage.ts`가 `localStorage` 접근을 캡슐화합니다. 실시간 동기화를
-  추가할 때 이 파일의 함수 시그니처(`saveRoom`, `loadRoom`)만 유지한 채 내부를
-  `fetch()` 기반으로 교체하면 됩니다. Team이 없어지면서 기기별 "현재 선택된 팀"을
-  저장하던 세션 로직도 함께 제거했습니다 — 이제 기억해야 할 상태가 Room 하나뿐입니다.
+- **저장소 분리**: `lib/storage.ts`가 Room API(`fetch`)를 캡슐화합니다. 서버는
+  `lib/server/roomStore.ts`에서 Neon Postgres에 저장하며, `DATABASE_URL`이 없을 때만
+  로컬 개발용 인메모리 fallback을 사용합니다.
 - **다시 뽑기 vs 다음 카드**: `app/room/[roomId]/page.tsx`의 `handleRedraw`(기록 안 함)와
   `handleNext`(기록 후 새로 뽑음)로 명확히 분리되어 있습니다.
 - **URL 구조**: `/room/[roomId]` 하나뿐입니다. `/room/[roomId]/team/[teamId]` 같은
@@ -54,7 +75,7 @@ Room
 
 ## 아직 구현하지 않은 것 (스펙 §12, 향후 확장)
 
-- 여러 기기 간 실시간 동기화 (서버 DB 필요) — `lib/storage.ts`만 교체하면 되도록 설계됨
+- 여러 기기 간 **실시간** 동기화 (현재는 페이지 로드·저장 시점에 동기화)
 - Room/Leader 관리 화면, QR 코드
 - 질문 CMS(추가/수정/비활성화)
 - 향후 다른 형태의 그룹 기능이 필요해지더라도, Room과 Question의 관계가 명확히

@@ -16,7 +16,7 @@ import { Question } from "@/types/question";
 
 const locale = "ja" as const;
 
-type LoadState = "loading" | "not-found" | "ready";
+type LoadState = "loading" | "not-found" | "error" | "ready";
 
 // Info structure is now User -> Room -> Question. There is no Team layer:
 // everyone in a Room shares one usedQuestionIds list (see lib/room.ts and
@@ -32,17 +32,30 @@ export default function RoomPage() {
   const [exhausted, setExhausted] = useState(false);
   const [animationKey, setAnimationKey] = useState(0);
 
-  // Load room from storage on mount. In the future this is the one spot
-  // that would become a fetch() against a server instead of localStorage.
+  // Load room from the server on mount so shared links work across devices.
   useEffect(() => {
     if (!roomId) return;
-    const loaded = loadRoom(roomId);
-    if (!loaded) {
-      setLoadState("not-found");
-      return;
+    let cancelled = false;
+
+    async function load() {
+      try {
+        const loaded = await loadRoom(roomId);
+        if (cancelled) return;
+        if (!loaded) {
+          setLoadState("not-found");
+          return;
+        }
+        setRoom(loaded);
+        setLoadState("ready");
+      } catch {
+        if (!cancelled) setLoadState("error");
+      }
     }
-    setRoom(loaded);
-    setLoadState("ready");
+
+    load();
+    return () => {
+      cancelled = true;
+    };
   }, [roomId]);
 
   function handleCategoryChange(next: CategoryFilter) {
@@ -74,31 +87,54 @@ export default function RoomPage() {
   }
 
   // "다음 카드": record current question as used, then draw a new one.
-  function handleNext() {
+  async function handleNext() {
     if (!room || !currentQuestion) return;
     const updatedRoom = markQuestionUsed(room, currentQuestion.id);
     setRoom(updatedRoom);
-    saveRoom(updatedRoom);
-    draw(updatedRoom);
+    try {
+      await saveRoom(updatedRoom);
+      draw(updatedRoom);
+    } catch {
+      setLoadState("error");
+    }
   }
 
   function handleContinueWithAll() {
     handleCategoryChange("all");
   }
 
-  function handleReshuffle() {
+  async function handleReshuffle() {
     if (!room) return;
     const clearedRoom = clearUsedQuestions(room);
     setRoom(clearedRoom);
-    saveRoom(clearedRoom);
-    setExhausted(false);
-    draw(clearedRoom);
+    try {
+      await saveRoom(clearedRoom);
+      setExhausted(false);
+      draw(clearedRoom);
+    } catch {
+      setLoadState("error");
+    }
   }
 
   if (loadState === "loading") {
     return (
       <div className="flex min-h-[100dvh] items-center justify-center">
         <p className="text-stone-400">...</p>
+      </div>
+    );
+  }
+
+  if (loadState === "error") {
+    return (
+      <div className="flex min-h-[100dvh] flex-col items-center justify-center px-6 text-center">
+        <p className="mb-2 font-serif text-xl text-stone-700">
+          {locale === "ja" ? "接続できませんでした" : "연결할 수 없어요"}
+        </p>
+        <p className="text-sm text-stone-400">
+          {locale === "ja"
+            ? "しばらくしてからもう一度お試しください"
+            : "잠시 후 다시 시도해 주세요"}
+        </p>
       </div>
     );
   }

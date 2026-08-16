@@ -1,42 +1,42 @@
 import { Room } from "@/types/room";
+import { Locale } from "@/types/question";
 
-const ROOM_PREFIX = "nagi:room:";
+// Client-side persistence via API. Server stores rooms in Postgres (Neon)
+// so participants on different devices share the same usedQuestionIds list.
 
-function isStorageAvailable(): boolean {
-  try {
-    if (typeof window === "undefined") return false;
-    const testKey = "__nagi_test__";
-    window.localStorage.setItem(testKey, "1");
-    window.localStorage.removeItem(testKey);
-    return true;
-  } catch {
-    return false;
+export async function createRoom(params: { name: string; locale?: Locale }): Promise<Room> {
+  const response = await fetch("/api/rooms", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(params),
+  });
+  if (!response.ok) {
+    throw new Error("Failed to create room");
   }
+  return response.json() as Promise<Room>;
 }
 
-// --- Room persistence -------------------------------------------------
-// Today this is localStorage. When real-time sync is added, these two
-// functions are the only place that needs to change (e.g. to fetch/POST
-// against an API) — callers never touch localStorage directly.
-//
-// Note: there is no per-device "session" to remember anymore (no Team to
-// pick), so the only thing that needs to persist is the Room itself.
-
-export function saveRoom(room: Room): void {
-  if (!isStorageAvailable()) return;
-  try {
-    window.localStorage.setItem(ROOM_PREFIX + room.id, JSON.stringify(room));
-  } catch {
-    // Storage full or unavailable — fail silently, app still works in-memory.
+export async function loadRoom(roomId: string): Promise<Room | null> {
+  const response = await fetch(`/api/rooms/${encodeURIComponent(roomId)}`, {
+    cache: "no-store",
+  });
+  if (response.status === 404) return null;
+  if (!response.ok) {
+    throw new Error("Failed to load room");
   }
+  return response.json() as Promise<Room>;
 }
 
-export function loadRoom(roomId: string): Room | null {
-  if (!isStorageAvailable()) return null;
-  try {
-    const raw = window.localStorage.getItem(ROOM_PREFIX + roomId);
-    return raw ? (JSON.parse(raw) as Room) : null;
-  } catch {
-    return null;
+export async function saveRoom(room: Room): Promise<void> {
+  const response = await fetch(`/api/rooms/${encodeURIComponent(room.id)}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      name: room.name,
+      usedQuestionIds: room.usedQuestionIds,
+    }),
+  });
+  if (!response.ok) {
+    throw new Error("Failed to save room");
   }
 }
